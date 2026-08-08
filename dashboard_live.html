@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Spend Policy Engine — Live Control Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0B0E10; --ink-2:#12161A; --ink-3:#1A1F24; --line:#262C32;
+    --bone:#F3F1EA; --bone-dim:#9CA3AB;
+    --green:#39D98A; --green-dim:#1E4A38;
+    --red:#FF5C5C; --red-dim:#4A2222;
+    --amber:#F5A623; --amber-dim:#4A3A1A;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{ background:var(--ink); color:var(--bone); font-family:'Space Grotesk', sans-serif; min-height:100vh; padding:32px 24px 80px; }
+  .mono{ font-family:'JetBrains Mono', monospace; }
+  .wrap{ max-width:1080px; margin:0 auto; }
+
+  header{ display:flex; justify-content:space-between; align-items:flex-start; padding-bottom:28px; border-bottom:1px solid var(--line); margin-bottom:24px; flex-wrap:wrap; gap:20px; }
+  .brand{ display:flex; align-items:center; gap:12px; }
+  .brand-mark{ width:36px; height:36px; border-radius:8px; background:linear-gradient(135deg, var(--green), #1D9E63); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:16px; color:var(--ink); flex-shrink:0; }
+  .brand h1{ font-size:18px; font-weight:600; letter-spacing:-0.01em; }
+  .brand p{ font-size:12px; color:var(--bone-dim); margin-top:2px; }
+  .net-badge{ display:flex; align-items:center; gap:8px; background:var(--ink-2); border:1px solid var(--line); padding:8px 14px; border-radius:100px; font-size:12px; color:var(--bone-dim); }
+  .dot{ width:7px; height:7px; border-radius:50%; background:var(--bone-dim); }
+  .dot.live{ background:var(--green); box-shadow:0 0 8px var(--green); animation: pulse 2s infinite; }
+  .dot.down{ background:var(--red); box-shadow:0 0 8px var(--red); }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+
+  /* ---- Connection config ---- */
+  .config{
+    background:var(--ink-2); border:1px solid var(--line); border-radius:12px;
+    padding:16px 20px; margin-bottom:28px; display:flex; gap:14px; align-items:center; flex-wrap:wrap;
+  }
+  .config label{ font-size:11px; color:var(--bone-dim); text-transform:uppercase; letter-spacing:.06em; margin-right:8px; }
+  .config input{
+    background:var(--ink-3); border:1px solid var(--line); color:var(--bone);
+    font-family:'JetBrains Mono', monospace; font-size:12px; padding:8px 12px; border-radius:6px;
+    min-width:220px; flex:1;
+  }
+  .config input:focus{ outline:none; border-color:var(--green); }
+  .config button{
+    background:var(--ink-3); border:1px solid var(--line); color:var(--bone);
+    font-family:'JetBrains Mono', monospace; font-size:12px; padding:9px 16px; border-radius:6px; cursor:pointer;
+  }
+  .config button:hover{ border-color:var(--green); color:var(--green); }
+  .config-status{ font-size:11px; color:var(--bone-dim); }
+
+  .stats{ display:grid; grid-template-columns:repeat(4, 1fr); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-bottom:40px; }
+  .stat{ background:var(--ink-2); padding:22px 20px; }
+  .stat .label{ font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--bone-dim); margin-bottom:10px; }
+  .stat .value{ font-size:26px; font-weight:600; }
+  .stat .value.mono{ font-size:20px; word-break:break-all; }
+  .stat .sub{ font-size:12px; color:var(--bone-dim); margin-top:4px; }
+
+  section{ margin-bottom:44px; }
+  .section-head{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:16px; flex-wrap:wrap; gap:10px;}
+  .section-head h2{ font-size:15px; font-weight:600; letter-spacing:-0.005em; }
+  .section-head .hint{ font-size:12px; color:var(--bone-dim); }
+
+  .gate-card{ background:var(--ink-2); border:1px solid var(--line); border-radius:14px; padding:28px; }
+  .gate-flow{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:24px; flex-wrap:wrap; }
+  .gate-node{ flex:1; min-width:150px; background:var(--ink-3); border:1px solid var(--line); border-radius:10px; padding:14px 16px; text-align:center; }
+  .gate-node .n-label{ font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:var(--bone-dim); margin-bottom:6px;}
+  .gate-node .n-value{ font-size:13px; font-weight:500; }
+  .gate-arrow{ color:var(--bone-dim); font-size:18px; flex-shrink:0; }
+  .checkpoint{ background:var(--ink-3); border:1.5px dashed var(--amber); border-radius:10px; padding:14px 18px; text-align:center; min-width:170px; }
+  .checkpoint .n-label{ color:var(--amber); font-size:10px; text-transform:uppercase; letter-spacing:.08em; margin-bottom:6px; }
+  .checkpoint .n-value{ font-size:13px; font-weight:600; }
+
+  .controls{ display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:20px; }
+  .controls label{ font-size:11px; color:var(--bone-dim); text-transform:uppercase; letter-spacing:.06em; }
+  .controls input[type=number]{
+    background:var(--ink-3); border:1px solid var(--line); color:var(--bone);
+    font-family:'JetBrains Mono', monospace; font-size:13px; padding:8px 10px; border-radius:6px; width:100px;
+  }
+  .try-btn{ padding:13px 20px; border-radius:8px; border:1px solid var(--line); background:var(--ink-3); color:var(--bone); font-family:'JetBrains Mono', monospace; font-size:12px; cursor:pointer; transition:all .15s ease; display:flex; align-items:center; gap:8px; flex:1; justify-content:center; min-width:220px;}
+  .try-btn:hover:not(:disabled){ border-color:var(--green); color:var(--green); }
+  .try-btn:disabled{ opacity:.5; cursor:default; }
+  .try-btn.danger:hover:not(:disabled){ border-color:var(--red); color:var(--red); }
+
+  .caps-grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .cap-card{ background:var(--ink-2); border:1px solid var(--line); border-radius:12px; padding:20px; }
+  .cap-card .c-top{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:12px; }
+  .cap-card .c-name{ font-size:12px; color:var(--bone-dim); text-transform:uppercase; letter-spacing:.06em; }
+  .cap-card .c-nums{ font-size:12px; }
+  .bar-track{ height:8px; border-radius:100px; background:var(--ink-3); overflow:hidden; }
+  .bar-fill{ height:100%; border-radius:100px; background:linear-gradient(90deg, var(--green), #1D9E63); transition:width .6s ease; width:0%;}
+  .bar-fill.warn{ background:linear-gradient(90deg, var(--amber), #C9820F); }
+
+  .ledger{ background:var(--ink-2); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  table{ width:100%; border-collapse:collapse; }
+  thead th{ text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:var(--bone-dim); padding:14px 18px; border-bottom:1px solid var(--line); font-weight:500; }
+  tbody td{ padding:14px 18px; font-size:13px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  tbody tr:last-child td{ border-bottom:none; }
+  tbody tr:hover{ background:var(--ink-3); }
+  .status-pill{ display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:100px; font-size:11px; font-weight:600; }
+  .status-pill.approved{ background:var(--green-dim); color:var(--green); }
+  .status-pill.rejected{ background:var(--red-dim); color:var(--red); }
+  .status-dot{ width:5px; height:5px; border-radius:50%; background:currentColor; }
+  .txid-link{ color:var(--bone-dim); text-decoration:none; font-size:12px; border-bottom:1px dotted var(--line); }
+  .txid-link:hover{ color:var(--green); border-color:var(--green); }
+  .amount{ font-weight:500; }
+  .empty-row td{ text-align:center; color:var(--bone-dim); padding:32px; font-size:12px; }
+  .row-new{ animation: rowIn .6s ease; }
+  @keyframes rowIn{ from{ background:var(--ink-3); opacity:0; } to{ background:transparent; opacity:1; } }
+
+  footer{ text-align:center; color:var(--bone-dim); font-size:11px; padding-top:32px; border-top:1px solid var(--line); margin-top:8px; }
+
+  @media (max-width: 720px){
+    .stats{ grid-template-columns:1fr 1fr; }
+    .caps-grid{ grid-template-columns:1fr; }
+    .gate-flow{ flex-direction:column; }
+    .gate-arrow{ transform:rotate(90deg); }
+    thead{ display:none; }
+    table, tbody, tr, td{ display:block; width:100%; }
+    tbody td{ padding:6px 18px; border-bottom:none; }
+    tbody tr{ padding:12px 0; border-bottom:1px solid var(--line); }
+  }
+  @media (prefers-reduced-motion: reduce){ *{ animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">✓</div>
+      <div>
+        <h1>Agent Spend Policy Engine</h1>
+        <p>Live · reads real state from your x402 server + Algorand TestNet</p>
+      </div>
+    </div>
+    <div class="net-badge">
+      <span class="dot" id="conn-dot"></span>
+      <span id="conn-text">Connecting…</span>
+    </div>
+  </header>
+
+  <div class="config">
+    <div>
+      <label>Server URL</label>
+      <input type="text" id="server-url" value="http://localhost:4021" />
+    </div>
+    <div>
+      <label>Agent Address</label>
+      <input type="text" id="agent-address" placeholder="Paste your agent's Algorand address" />
+    </div>
+    <button onclick="connect()">Connect</button>
+    <span class="config-status" id="config-status"></span>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="label">Policy App ID</div>
+      <div class="value mono" id="stat-appid">—</div>
+      <div class="sub">deployed contract</div>
+    </div>
+    <div class="stat">
+      <div class="label">Per-TX Cap</div>
+      <div class="value mono" id="stat-pertx">—</div>
+      <div class="sub">enforced on-chain</div>
+    </div>
+    <div class="stat">
+      <div class="label">Daily Cap</div>
+      <div class="value mono" id="stat-daily">—</div>
+      <div class="sub">rolling per-agent window</div>
+    </div>
+    <div class="stat">
+      <div class="label">Rejections Blocked</div>
+      <div class="value" style="color:var(--red)" id="stat-rejected">0</div>
+      <div class="sub">funds never moved</div>
+    </div>
+  </div>
+
+  <section>
+    <div class="section-head">
+      <h2>Trigger a real spend request</h2>
+      <span class="hint">signs and submits an actual atomic group to Algorand TestNet</span>
+    </div>
+    <div class="gate-card">
+      <div class="gate-flow">
+        <div class="gate-node">
+          <div class="n-label">Agent requests</div>
+          <div class="n-value mono">GET /resource/market-data</div>
+        </div>
+        <div class="gate-arrow">→</div>
+        <div class="gate-node">
+          <div class="n-label">Server replies</div>
+          <div class="n-value mono">402 Payment Required</div>
+        </div>
+        <div class="gate-arrow">→</div>
+        <div class="checkpoint" id="checkpoint">
+          <div class="n-label">Policy checkpoint</div>
+          <div class="n-value" id="checkpoint-text">Waiting…</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <label>Amount (ALGO)</label>
+        <input type="number" id="spend-amount" value="2.0" step="0.1" min="0.1" />
+      </div>
+      <div class="controls">
+        <button class="try-btn" id="spend-btn" onclick="triggerSpend()">
+          <span>▶</span> Submit within cap
+        </button>
+        <button class="try-btn danger" id="reject-btn" onclick="triggerSpend(true)">
+          <span>⚠</span> Submit over cap (force rejection)
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Agent spend status</h2>
+      <span class="hint mono" id="agent-label">not connected</span>
+    </div>
+    <div class="caps-grid">
+      <div class="cap-card">
+        <div class="c-top">
+          <span class="c-name">Today's spend</span>
+          <span class="c-nums mono" id="daily-nums">— / —</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" id="daily-bar"></div></div>
+      </div>
+      <div class="cap-card">
+        <div class="c-top">
+          <span class="c-name">Opted in to policy app</span>
+          <span class="c-nums mono" id="optin-status">—</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" id="optin-bar"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Emergency Revoke</h2>
+      <span class="hint">rekeys the agent account on-chain — its own key stops working, instantly, at the protocol level</span>
+    </div>
+    <div class="gate-card" id="revoke-card">
+      <div class="gate-flow" style="margin-bottom:20px;">
+        <div class="gate-node">
+          <div class="n-label">Agent authority</div>
+          <div class="n-value" id="authority-status">—</div>
+        </div>
+        <div class="gate-arrow">→</div>
+        <div class="checkpoint" id="revoke-checkpoint" style="border-color:var(--line);">
+          <div class="n-label">Control action</div>
+          <div class="n-value" id="revoke-text">Idle</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="try-btn danger" id="freeze-btn" onclick="emergencyFreeze()">
+          <span>■</span> Emergency Revoke (freeze agent)
+        </button>
+        <button class="try-btn" id="unfreeze-btn" onclick="emergencyUnfreeze()">
+          <span>↺</span> Restore agent authority
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Settlement ledger</h2>
+      <span class="hint">live from the server's audit log — refreshes automatically</span>
+    </div>
+    <div class="ledger">
+      <table>
+        <thead>
+          <tr><th>Status</th><th>Amount</th><th>Category</th><th>Transaction</th><th>Time</th></tr>
+        </thead>
+        <tbody id="ledger-body">
+          <tr class="empty-row"><td colspan="5">No activity yet — connect and trigger a spend above.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer id="footer-text">Not connected to a server yet.</footer>
+</div>
+
+<script>
+let SERVER_URL = document.getElementById('server-url').value;
+let AGENT_ADDRESS = '';
+let rejectedCount = 0;
+let pollTimer = null;
+
+function setConn(status){
+  const dot = document.getElementById('conn-dot');
+  const text = document.getElementById('conn-text');
+  dot.className = 'dot ' + (status === 'live' ? 'live' : status === 'down' ? 'down' : '');
+  text.textContent = status === 'live' ? 'Live · TestNet' : status === 'down' ? 'Server unreachable' : 'Connecting…';
+}
+
+async function connect(){
+  SERVER_URL = document.getElementById('server-url').value.replace(/\/$/, '');
+  AGENT_ADDRESS = document.getElementById('agent-address').value.trim();
+  const statusEl = document.getElementById('config-status');
+
+  if(!AGENT_ADDRESS){
+    statusEl.textContent = 'Enter your agent address first.';
+    statusEl.style.color = 'var(--red)';
+    return;
+  }
+
+  document.getElementById('agent-label').textContent = AGENT_ADDRESS;
+  document.getElementById('footer-text').textContent = 'Connected to ' + SERVER_URL;
+
+  await refreshState();
+  await refreshLog();
+
+  if(pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(() => { refreshState(); refreshLog(); }, 5000);
+
+  statusEl.textContent = 'Connected.';
+  statusEl.style.color = 'var(--green)';
+}
+
+async function refreshState(){
+  try{
+    const res = await fetch(`${SERVER_URL}/policy/state/${AGENT_ADDRESS}`);
+    if(!res.ok) throw new Error('bad status');
+    const data = await res.json();
+    setConn('live');
+
+    document.getElementById('stat-appid').textContent = data.policyAppId;
+    const perTx = (data.global.per_tx_cap || 0) / 1e6;
+    const daily = (data.global.daily_cap || 0) / 1e6;
+    document.getElementById('stat-pertx').textContent = perTx.toFixed(1) + ' ALGO';
+    document.getElementById('stat-daily').textContent = daily.toFixed(1) + ' ALGO';
+
+    const spentToday = (data.local.spent_today || 0) / 1e6;
+    document.getElementById('daily-nums').textContent = `${spentToday.toFixed(2)} / ${daily.toFixed(1)} ALGO`;
+    const pct = daily > 0 ? Math.min(100, (spentToday/daily)*100) : 0;
+    const dailyBar = document.getElementById('daily-bar');
+    dailyBar.style.width = pct + '%';
+    dailyBar.className = 'bar-fill' + (pct > 75 ? ' warn' : '');
+
+    document.getElementById('optin-status').textContent = data.optedIn ? 'Yes' : 'No';
+    document.getElementById('optin-bar').style.width = data.optedIn ? '100%' : '0%';
+
+    const authorityEl = document.getElementById('authority-status');
+    const freezeBtn = document.getElementById('freeze-btn');
+    const unfreezeBtn = document.getElementById('unfreeze-btn');
+    if(data.frozen){
+      authorityEl.textContent = 'REVOKED';
+      authorityEl.style.color = 'var(--red)';
+      freezeBtn.disabled = true;
+      unfreezeBtn.disabled = false;
+    } else {
+      authorityEl.textContent = 'Active';
+      authorityEl.style.color = 'var(--green)';
+      freezeBtn.disabled = false;
+      unfreezeBtn.disabled = true;
+    }
+  }catch(e){
+    setConn('down');
+  }
+}
+
+async function refreshLog(){
+  try{
+    const res = await fetch(`${SERVER_URL}/policy/log?limit=25`);
+    if(!res.ok) throw new Error('bad status');
+    const data = await res.json();
+    const tbody = document.getElementById('ledger-body');
+
+    if(!data.entries || data.entries.length === 0){
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="5">No activity yet — trigger a spend above.</td></tr>';
+      return;
+    }
+
+    let rejected = 0;
+    tbody.innerHTML = '';
+    data.entries.forEach((entry, i) => {
+      if(entry.status === 'rejected') rejected++;
+      const row = document.createElement('tr');
+      if(i === 0) row.className = 'row-new';
+      const amountStr = entry.amount ? (entry.amount/1e6).toFixed(2) + ' ALGO' : '—';
+      const timeStr = entry.timestamp ? entry.timestamp.split('T')[1].replace('Z','') : '—';
+
+      if(entry.status === 'approved'){
+        row.innerHTML = `
+          <td><span class="status-pill approved"><span class="status-dot"></span>Approved</span></td>
+          <td class="amount mono">${amountStr}</td>
+          <td>${entry.category || '—'}</td>
+          <td><a class="txid-link mono" href="https://lora.algokit.io/testnet/transaction/${entry.txid}" target="_blank">${(entry.txid||'').slice(0,10)}…</a></td>
+          <td class="mono">${timeStr}</td>`;
+      } else {
+        row.innerHTML = `
+          <td><span class="status-pill rejected"><span class="status-dot"></span>Rejected</span></td>
+          <td class="amount mono">${amountStr}</td>
+          <td>${entry.category || '—'}</td>
+          <td><span class="mono" style="color:var(--bone-dim)">— no txn, cap exceeded —</span></td>
+          <td class="mono">${timeStr}</td>`;
+      }
+      tbody.appendChild(row);
+    });
+    document.getElementById('stat-rejected').textContent = rejected;
+  }catch(e){
+    setConn('down');
+  }
+}
+
+async function triggerSpend(forceOverCap){
+  if(!AGENT_ADDRESS){ alert('Connect first.'); return; }
+  const btn = forceOverCap ? document.getElementById('reject-btn') : document.getElementById('spend-btn');
+  const checkpoint = document.getElementById('checkpoint');
+  const checkpointText = document.getElementById('checkpoint-text');
+  const otherBtn = forceOverCap ? document.getElementById('spend-btn') : document.getElementById('reject-btn');
+
+  let amountAlgo = forceOverCap ? 9.0 : parseFloat(document.getElementById('spend-amount').value || '2.0');
+  const amountMicro = Math.round(amountAlgo * 1e6);
+
+  btn.disabled = true; otherBtn.disabled = true;
+  btn.innerHTML = '<span>⋯</span> Submitting atomic group…';
+  checkpoint.style.borderColor = 'var(--amber)';
+  checkpointText.textContent = 'Evaluating on-chain…';
+
+  try{
+    const res = await fetch(`${SERVER_URL}/demo/trigger-spend`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ amount: amountMicro, category: 'data_api' }),
+    });
+    const data = await res.json();
+
+    if(data.status === 'approved'){
+      checkpoint.style.borderColor = 'var(--green)';
+      checkpointText.textContent = 'Approved — settled on-chain';
+    } else {
+      checkpoint.style.borderColor = 'var(--red)';
+      checkpointText.textContent = 'Rejected by policy contract';
+    }
+  }catch(e){
+    checkpoint.style.borderColor = 'var(--red)';
+    checkpointText.textContent = 'Server unreachable';
+  }
+
+  await refreshState();
+  await refreshLog();
+
+  setTimeout(() => {
+    checkpoint.style.borderColor = 'var(--amber)';
+    checkpointText.textContent = 'Waiting…';
+    btn.disabled = false; otherBtn.disabled = false;
+    document.getElementById('spend-btn').innerHTML = '<span>▶</span> Submit within cap';
+    document.getElementById('reject-btn').innerHTML = '<span>⚠</span> Submit over cap (force rejection)';
+  }, 1600);
+}
+
+setConn('connecting');
+
+async function emergencyFreeze(){
+  if(!AGENT_ADDRESS){ alert('Connect first.'); return; }
+  const btn = document.getElementById('freeze-btn');
+  const checkpoint = document.getElementById('revoke-checkpoint');
+  const text = document.getElementById('revoke-text');
+  btn.disabled = true;
+  checkpoint.style.borderColor = 'var(--amber)';
+  text.textContent = 'Rekeying account…';
+
+  try{
+    const res = await fetch(`${SERVER_URL}/demo/emergency-freeze`, { method: 'POST' });
+    const data = await res.json();
+    if(data.status === 'frozen'){
+      checkpoint.style.borderColor = 'var(--red)';
+      text.textContent = 'REVOKED — agent key disabled';
+    } else {
+      checkpoint.style.borderColor = 'var(--red)';
+      text.textContent = 'Error: ' + (data.error || 'unknown');
+    }
+  }catch(e){
+    text.textContent = 'Server unreachable';
+  }
+  await refreshState();
+}
+
+async function emergencyUnfreeze(){
+  if(!AGENT_ADDRESS){ alert('Connect first.'); return; }
+  const btn = document.getElementById('unfreeze-btn');
+  const checkpoint = document.getElementById('revoke-checkpoint');
+  const text = document.getElementById('revoke-text');
+  btn.disabled = true;
+  checkpoint.style.borderColor = 'var(--amber)';
+  text.textContent = 'Restoring authority…';
+
+  try{
+    const res = await fetch(`${SERVER_URL}/demo/emergency-unfreeze`, { method: 'POST' });
+    const data = await res.json();
+    if(data.status === 'restored'){
+      checkpoint.style.borderColor = 'var(--green)';
+      text.textContent = 'Authority restored';
+    } else {
+      checkpoint.style.borderColor = 'var(--red)';
+      text.textContent = 'Error: ' + (data.error || 'unknown');
+    }
+  }catch(e){
+    text.textContent = 'Server unreachable';
+  }
+  await refreshState();
+}
+
+</script>
+</body>
+</html>
